@@ -1,5 +1,5 @@
 comment |*******************************************************************
-*  Copyright (c) 1984-2025    Forever Young Software  Benjamin David Lunt  *
+*  Copyright (c) 1984-2026    Forever Young Software  Benjamin David Lunt  *
 *                                                                          *
 *                         i440FX BIOS ROM v1.0                             *
 * FILE: mouse.asm                                                          *
@@ -30,7 +30,7 @@ comment |*******************************************************************
 *               NBASM ver 00.27.16                                         *
 *          Command line: nbasm i440fx /z<enter>                            *
 *                                                                          *
-* Last Updated: 8 Dec 2024                                                 *
+* Last Updated: 29 Nov 2026                                                *
 *                                                                          *
 ****************************************************************************
 * Notes:                                                                   *
@@ -52,12 +52,7 @@ enable_mouse_int_and_events proc near uses bx
            jnz  short enable_mouse_ret
            
            ; get command byte
-           mov  al,0x20
-           out  PORT_PS2_STATUS,al
-@@:        in   al,PORT_PS2_STATUS
-           test al,1
-           jz   short @b
-           in   al,PORT_PS2_DATA
+           call kbd_read_command_byte
            mov  ah,al        ; save for return
 
            in   al,PORT_PS2_STATUS
@@ -79,8 +74,16 @@ enable_mouse_write:
            out  PORT_PS2_STATUS,al
            pop  ax
            out  PORT_PS2_DATA,al
+
+           ; bl = 0 = disable, 1 = enable
+           or   bl,bl            ; disable?
+           jnz  short @f
+           ; when disabling:
+           ;  drop a mouse byte loaded before the aux clock was disabled,
+           ;  otherwise it is taken as the response to the next mouse command
+           call kbd_flush_output
            
-           mov  al,ah
+@@:        mov  al,ah
            clc
            ret
 

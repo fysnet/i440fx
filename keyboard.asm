@@ -1,5 +1,5 @@
 comment |*******************************************************************
-*  Copyright (c) 1984-2025    Forever Young Software  Benjamin David Lunt  *
+*  Copyright (c) 1984-2026    Forever Young Software  Benjamin David Lunt  *
 *                                                                          *
 *                         i440FX BIOS ROM v1.0                             *
 * FILE: keyboard.asm                                                       *
@@ -30,7 +30,7 @@ comment |*******************************************************************
 *               NBASM ver 00.27.16                                         *
 *          Command line: nbasm i440fx /z<enter>                            *
 *                                                                          *
-* Last Updated: 26 Mar 2025                                                *
+* Last Updated: 29 Nov 2026                                                *
 *                                                                          *
 ****************************************************************************
 * Notes:                                                                   *
@@ -229,6 +229,51 @@ kbd_out_full proc near uses ax cx
 kbd_out_full endp
 
 ; =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+; flush the keyboard's output buffer
+; on entry:
+;  nothing
+; on return
+;  nothing
+; destroys al
+kbd_flush_output proc near uses ax
+@@:        in   al,PORT_PS2_STATUS
+           test al,1             ; if bit 0 is set, the output buffer is full
+           jz   short @f
+           in   al,PORT_PS2_DATA
+           jmp  short @b
+@@:        ret
+kbd_flush_output endp
+
+; =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
+; Read the command byte
+; on entry:
+;  nothing
+; on return
+;  al = byte read
+; destroys al
+kbd_read_command_byte proc near
+           ; the controller ignores command 0x20 while its output buffer is full,
+           ; a mouse byte loaded before the command was taken is dropped and
+           ; the command is sent again
+read_cmnd_byte0:
+           call kbd_flush_output
+           ; get the command byte
+           mov  al,0x20
+           out  PORT_PS2_STATUS,al
+           ; wait until bit 0 is set
+@@:        in   al,PORT_PS2_STATUS
+           test al,1
+           jz   short @b
+           ; if bit 5 is set, try again
+           test al,(1<<5)
+           jnz  short read_cmnd_byte0
+
+           ; read the byte
+           in   al,PORT_PS2_DATA
+           ret
+kbd_read_command_byte endp
+
+; =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 ; Initialize the keyboard
 ; on entry:
 ;  nothing
@@ -276,7 +321,7 @@ init_keyboard_0:
            cmp  al,0x55
            je   short @f
            push %line
-           jmp  short kbd_panic
+           jmp  kbd_panic
 
            ; =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
            ; send 0xAB (interface test)
@@ -291,7 +336,7 @@ init_keyboard_0:
            cmp  al,0x00
            je   short @f
            push %line
-           jmp  short kbd_panic
+           jmp  kbd_panic
 
            ; =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
            ; enable clock
